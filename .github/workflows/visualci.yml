@@ -1,0 +1,45 @@
+name: VisualCI
+
+on:
+    pull_request: null
+    push:
+        branches:
+            - main
+    workflow_dispatch: null
+
+permissions:
+    contents: read
+
+jobs:
+    invoices:
+        name: Invoice PDFs
+        runs-on: ubuntu-latest
+        steps:
+            -   uses: actions/checkout@v4
+                with:
+                    persist-credentials: false
+
+            -   uses: shivammathur/setup-php@v2
+                with:
+                    php-version: '8.4'
+                    extensions: ctype, gd, iconv, intl, ldap, mbstring, xml, xsl, zip
+                    ini-values: memory_limit=-1
+
+            -   name: Cache Composer dependencies
+                uses: actions/cache@v4
+                with:
+                    path: ~/.cache/composer
+                    key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
+
+            -   run: composer install --no-interaction --no-progress
+
+            -   name: Render the invoice PDFs
+                # The plain autoloader as bootstrap: these tests need no database.
+                run: vendor/bin/phpunit --bootstrap vendor/autoload.php tests/VisualCI
+                env:
+                    VISUALCI_OUT: visualci-out
+
+            -   uses: DocSpring/visualci/clients/github-action@v0.2.32
+                with:
+                    token: ${{ secrets.VISUALCI_TOKEN }}
+                    upload: visualci-out
